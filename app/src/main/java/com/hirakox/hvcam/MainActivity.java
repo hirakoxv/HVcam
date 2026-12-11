@@ -574,9 +574,9 @@ public class MainActivity extends AppCompatActivity {
         MediaMetadataRetriever retriever = new MediaMetadataRetriever();
         try {
             retriever.setDataSource(this, uri);
-            int width = parseMetadataInt(retriever.getMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH));
-            int height = parseMetadataInt(retriever.getMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT));
-            int rotation = parseMetadataInt(retriever.getMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION));
+            int width = parseMetadataInt(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH));
+            int height = parseMetadataInt(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT));
+            int rotation = parseMetadataInt(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION));
             if (width <= 0 || height <= 0) {
                 return null;
             }

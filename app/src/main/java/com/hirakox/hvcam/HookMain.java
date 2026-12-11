@@ -852,10 +852,16 @@ public class HookMain implements IXposedHookLoadPackage {
 
     private static Camera.Size makeCameraSize(XC_MethodHook.MethodHookParam param, List<Camera.Size> fallbackSizes, int width, int height) {
         // Preferred: build a real Camera.Size from the Parameters' camera field.
+        // Camera.Size is a non-static inner class of Camera, so its constructor
+        // shape varies (enclosing instance and/or an explicit Camera argument);
+        // resolve it reflectively instead of depending on one exact signature.
         try {
             Object camera = XposedHelpers.getObjectField(param.thisObject, "mCamera");
             if (camera instanceof Camera) {
-                return new Camera.Size((Camera) camera, width, height);
+                Camera.Size created = newCameraSizeReflective((Camera) camera, width, height);
+                if (created != null) {
+                    return created;
+                }
             }
         } catch (Throwable ignored) {
         }
@@ -873,6 +879,34 @@ public class HookMain implements IXposedHookLoadPackage {
             }
         } catch (Throwable e) {
             XposedBridge.log("[HVcam] makeCameraSize failed: " + e);
+        }
+        return null;
+    }
+
+    private static Camera.Size newCameraSizeReflective(Camera camera, int width, int height) {
+        for (java.lang.reflect.Constructor<?> ctor : Camera.Size.class.getDeclaredConstructors()) {
+            try {
+                ctor.setAccessible(true);
+                Class<?>[] types = ctor.getParameterTypes();
+                Object instance = null;
+                if (types.length == 4 && types[0] == Camera.class && types[1] == Camera.class
+                        && types[2] == int.class && types[3] == int.class) {
+                    // Non-static inner class whose constructor also takes the camera explicitly.
+                    instance = ctor.newInstance(camera, camera, width, height);
+                } else if (types.length == 3 && types[0] == Camera.class
+                        && types[1] == int.class && types[2] == int.class) {
+                    // Either a static-style (Camera, w, h) constructor or an inner
+                    // class with only (w, h) plus the implicit enclosing instance:
+                    // both are invoked the same way reflectively.
+                    instance = ctor.newInstance(camera, width, height);
+                } else if (types.length == 2 && types[0] == int.class && types[1] == int.class) {
+                    instance = ctor.newInstance(width, height);
+                }
+                if (instance instanceof Camera.Size) {
+                    return (Camera.Size) instance;
+                }
+            } catch (Throwable ignored) {
+            }
         }
         return null;
     }
