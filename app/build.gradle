@@ -3,7 +3,9 @@ plugins {
 }
 
 android {
-    compileSdk 33
+    // compileSdk 34 is required by androidx.activity:activity:1.8.0
+    // (pulled in transitively by Material 1.10.0); targetSdk stays 33.
+    compileSdk 34
 
     defaultConfig {
         applicationId "com.hirakox.hvcam"

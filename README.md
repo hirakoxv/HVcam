@@ -80,7 +80,7 @@ take effect for new camera sessions without restarting the target app
 # APK: app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Requirements: JDK 17, Android SDK platform 33 + build-tools 33.0.2.
+Requirements: JDK 17, Android SDK platform 34 (compileSdk) + build-tools 34.0.0.
 
 ### GitHub Actions
 
