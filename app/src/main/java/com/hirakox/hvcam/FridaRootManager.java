@@ -277,7 +277,13 @@ public final class FridaRootManager {
                 lastOutput = "";
                 return Result.SHIZUKU_UNAVAILABLE;
             }
-            process = Shizuku.newProcess(new String[]{"sh", "-c", script}, null, null);
+            // Shizuku.newProcess(String[], String[], String) is private in
+            // API 13.1.5 (deprecated, forwards to IShizukuService). Call it
+            // reflectively; the returned ShizukuRemoteProcess is a Process.
+            java.lang.reflect.Method newProcess = Shizuku.class.getDeclaredMethod(
+                    "newProcess", String[].class, String[].class, String.class);
+            newProcess.setAccessible(true);
+            process = (Process) newProcess.invoke(null, new String[]{"sh", "-c", script}, null, null);
         } catch (Exception e) {
             lastOutput = e.toString();
             return Result.SHIZUKU_UNAVAILABLE;
