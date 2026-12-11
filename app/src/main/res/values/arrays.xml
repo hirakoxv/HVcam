@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Recommended LSPosed scope: LSPosed Manager pre-checks these apps
-         when the HVcam module is enabled, so the user usually only has to
-         flip the module toggle once. The in-app target picker remains an
-         additional filter on top of this scope. -->
+    <!-- Default root-mode targets used when no specific target app is
+         picked in HVcam. -->
     <string-array name="scope_recommended">
         <item>com.whatsapp</item>
         <item>com.whatsamb</item>

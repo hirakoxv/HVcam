@@ -59,8 +59,8 @@ public class MainActivity extends AppCompatActivity {
     private HVcamConfig.Data config;
     private boolean updatingUi;
     private boolean copyingVideo;
-    private boolean applyingScope;
-    private MaterialButton applyScopeButton;
+    private boolean fridaBusy;
+    private MaterialButton startFridaButton;
     private final ExecutorService background = Executors.newSingleThreadExecutor();
 
     private TextView statusText;
@@ -193,13 +193,13 @@ public class MainActivity extends AppCompatActivity {
             if (!updatingUi) saveConfig(config.withPrivateDir(isChecked));
         });
 
-        findViewById(R.id.openLsposedButton).setOnClickListener(v -> openLsposedManager());
-        applyScopeButton = findViewById(R.id.applyScopeButton);
-        applyScopeButton.setOnClickListener(v -> applyScopeViaRoot());
+        startFridaButton = findViewById(R.id.startFridaButton);
+        startFridaButton.setOnClickListener(v -> startFridaViaRoot());
+        findViewById(R.id.stopFridaButton).setOnClickListener(v -> stopFridaViaRoot());
         targetButton.setOnClickListener(v -> showTargetPicker());
         targetClearButton.setOnClickListener(v -> {
             saveConfig(config.withTargetPackage(""));
-            applyScopeViaRoot();
+            startFridaViaRoot();
         });
         chooseVideoButton.setOnClickListener(v -> openVideoPicker());
 
@@ -333,76 +333,70 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private void openLsposedManager() {
-        Intent launch = getPackageManager().getLaunchIntentForPackage("org.lsposed.manager");
-        if (launch != null) {
-            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            try {
-                startActivity(launch);
-                return;
-            } catch (Exception ignored) {
-            }
-        }
-        try {
-            Intent explicit = new Intent(Intent.ACTION_MAIN);
-            explicit.setClassName("org.lsposed.manager", "org.lsposed.manager.ui.activity.MainActivity");
-            explicit.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(explicit);
-        } catch (Exception e) {
-            Toast.makeText(this, R.string.lsposed_not_found, Toast.LENGTH_LONG).show();
-        }
-    }
-
-    private void applyScopeViaRoot() {
-        if (applyingScope || config == null) {
+    private void startFridaViaRoot() {
+        if (fridaBusy || config == null) {
             return;
         }
-        applyingScope = true;
-        if (applyScopeButton != null) {
-            applyScopeButton.setEnabled(false);
-            applyScopeButton.setText(R.string.lsposed_scope_applying);
+        fridaBusy = true;
+        if (startFridaButton != null) {
+            startFridaButton.setEnabled(false);
+            startFridaButton.setText(R.string.frida_starting);
         }
         final String specificTarget = config.targetPackage == null ? "" : config.targetPackage;
         final List<String> targets = specificTarget.isEmpty()
                 ? Arrays.asList(getResources().getStringArray(R.array.scope_recommended))
                 : Collections.singletonList(specificTarget);
+        final HVcamConfig.Data cfgSnapshot = config;
         background.execute(() -> {
-            RootScopeHelper.Result result = RootScopeHelper.applyScope(
-                    getPackageName(), targets, specificTarget);
+            FridaRootManager.Result result = FridaRootManager.start(MainActivity.this, targets, cfgSnapshot);
             runOnUiThread(() -> {
-                applyingScope = false;
-                if (applyScopeButton != null) {
-                    applyScopeButton.setEnabled(true);
-                    applyScopeButton.setText(R.string.lsposed_apply_root);
+                fridaBusy = false;
+                if (startFridaButton != null) {
+                    startFridaButton.setEnabled(true);
+                    startFridaButton.setText(R.string.frida_start);
                 }
-                showScopeResult(result, specificTarget);
+                showFridaResult(result, specificTarget);
             });
         });
     }
 
-    private void showScopeResult(RootScopeHelper.Result result, String specificTarget) {
+    private void stopFridaViaRoot() {
+        if (fridaBusy) {
+            return;
+        }
+        fridaBusy = true;
+        background.execute(() -> {
+            FridaRootManager.Result result = FridaRootManager.stop();
+            runOnUiThread(() -> {
+                fridaBusy = false;
+                if (result == FridaRootManager.Result.SUCCESS) {
+                    Toast.makeText(this, R.string.frida_stopped, Toast.LENGTH_SHORT).show();
+                } else {
+                    showFridaResult(result, "");
+                }
+            });
+        });
+    }
+
+    private void showFridaResult(FridaRootManager.Result result, String specificTarget) {
         int messageRes;
         switch (result) {
             case SUCCESS:
-                messageRes = specificTarget.isEmpty()
-                        ? R.string.lsposed_scope_applied_all
-                        : R.string.lsposed_scope_applied;
                 String text = specificTarget.isEmpty()
-                        ? getString(messageRes)
-                        : getString(messageRes, specificTarget);
+                        ? getString(R.string.frida_started)
+                        : getString(R.string.frida_started_target, specificTarget);
                 Toast.makeText(this, text, Toast.LENGTH_LONG).show();
                 return;
             case ROOT_FAILED:
                 messageRes = R.string.root_denied;
                 break;
             default:
-                messageRes = R.string.root_scope_failed;
+                messageRes = R.string.frida_failed;
                 break;
         }
         new AlertDialog.Builder(this)
                 .setMessage(messageRes)
                 .setPositiveButton(R.string.positive, null)
-                .setNeutralButton(R.string.lsposed_open, (dialog, which) -> openLsposedManager())
                 .show();
     }
 
@@ -500,7 +494,7 @@ public class MainActivity extends AppCompatActivity {
             AppEntry selected = filtered.get(position);
             saveConfig(config.withTargetPackage(selected.pkg));
             dialog.dismiss();
-            applyScopeViaRoot();
+            startFridaViaRoot();
         });
         dialog.show();
     }

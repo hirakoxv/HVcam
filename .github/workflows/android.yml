@@ -30,6 +30,14 @@ jobs:
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
 
+    - name: Download Frida inject binary
+      run: |
+        VER=16.7.19
+        mkdir -p app/src/main/assets/frida
+        curl -fsSL -o /tmp/frida-inject.xz "https://github.com/frida/frida/releases/download/${VER}/frida-inject-${VER}-android-arm64.xz"
+        python3 -c "import lzma; open('app/src/main/assets/frida/frida-inject','wb').write(lzma.decompress(open('/tmp/frida-inject.xz','rb').read()))"
+        ls -lh app/src/main/assets/frida/
+
     - name: Build with Gradle
       run: ./gradlew assembleDebug
 

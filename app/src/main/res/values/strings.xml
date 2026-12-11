@@ -1,20 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">HVcam</string>
-    <string name="xposed_description">HVcam virtual camera module by hirakox</string>
-
     <string name="section_target">Target app</string>
-    <string name="section_target_hint">Picking a target here also writes it into LSPosed scope automatically via root, so no manual ticking in LSPosed Manager is needed. LSPosed itself is still the injection engine (Android forbids apps from injecting into each other without it). Leave empty to scope the recommended chat/call apps.</string>
-    <string name="lsposed_open">Open LSPosed</string>
-    <string name="lsposed_apply_root">Apply scope via root</string>
-    <string name="lsposed_scope_applying">Writing LSPosed scope via root…</string>
-    <string name="lsposed_scope_applied">LSPosed scope updated for %1$s. Force-stop that app to apply.</string>
-    <string name="lsposed_scope_applied_all">LSPosed scope updated (recommended apps). Force-stop the target app to apply.</string>
-    <string name="root_denied">Root access was denied or is unavailable. Grant root access to HVcam in your root manager, or set the scope manually in LSPosed.</string>
-    <string name="root_scope_failed">Could not update the LSPosed scope automatically (database or sqlite3 not found). Set the scope manually in LSPosed.</string>
-    <string name="lsposed_not_found">LSPosed Manager not found on this device</string>
+    <string name="section_target_hint">Root mode: HVcam injects into the chosen app with Frida using superuser. Grant root to HVcam once in your root manager. Leave empty to inject the recommended chat/call apps.</string>
+    <string name="frida_start">Start root mode</string>
+    <string name="frida_stop">Stop</string>
+    <string name="frida_starting">Starting root mode…</string>
+    <string name="frida_started">Root mode started. Open the target app now.</string>
+    <string name="frida_started_target">Root mode started for %1$s. Open that app now.</string>
+    <string name="frida_stopped">Root mode stopped.</string>
+    <string name="frida_failed">Could not start root mode. Root log: /data/adb/hvcam/inject.log</string>
+    <string name="root_denied">Root access was denied or is unavailable. Grant superuser access to HVcam in your root manager, then tap Start root mode again.</string>
     <string name="status_injected">Last injected into %1$s · %2$s</string>
-    <string name="status_never_injected">Not injected into any app yet. Enable the module in LSPosed, tick the target app in LSPosed scope, then force-stop that app.</string>
+    <string name="status_never_injected">Not injected into any app yet. Pick a target, tap Start root mode, grant superuser, then open the target app.</string>
     <string name="target_all_apps">All apps</string>
     <string name="target_choose">Choose target app</string>
     <string name="target_clear">Clear</string>
