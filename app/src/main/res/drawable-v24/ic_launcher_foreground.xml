@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Lens ring -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M54,22c17.7,0 32,14.3 32,32c0,17.7 -14.3,32 -32,32c-17.7,0 -32,-14.3 -32,-32c0,-17.7 14.3,-32 32,-32zM54,30c13.3,0 24,10.7 24,24c0,13.3 -10.7,24 -24,24c-13.3,0 -24,-10.7 -24,-24c0,-13.3 10.7,-24 24,-24z" />
+    <!-- Letter H inside the lens -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M43,40h6v28h-6zM59,40h6v28h-6zM43,51h22v6h-22z" />
+    <!-- Lens glint -->
+    <path
+        android:fillColor="#8FD0B4"
+        android:pathData="M68,35m-3.2,0a3.2,3.2 0,1 1,6.4 0a3.2,3.2 0,1 1,-6.4 0" />
+</vector>

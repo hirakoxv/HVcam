@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.HVcam" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/hvcam_primary</item>
+        <item name="colorOnPrimary">@color/hvcam_on_primary</item>
+        <item name="colorPrimaryContainer">@color/hvcam_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/hvcam_on_primary_container</item>
+        <item name="colorSecondary">@color/hvcam_secondary</item>
+        <item name="colorError">@color/hvcam_error</item>
+        <item name="android:colorBackground">@color/hvcam_background</item>
+        <item name="colorSurface">@color/hvcam_surface</item>
+        <item name="colorOnSurface">@color/hvcam_on_surface</item>
+        <item name="colorOnSurfaceVariant">@color/hvcam_on_surface_variant</item>
+        <item name="colorOutline">@color/hvcam_outline</item>
+        <item name="android:windowBackground">@color/hvcam_background</item>
+        <item name="android:fontFamily">sans-serif</item>
+    </style>
+</resources>

@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">HVcam</string>
+    <string name="xposed_description">HVcam virtual camera module by hirakox</string>
+
+    <string name="section_target">Target app</string>
+    <string name="section_target_hint">Only this app receives the virtual camera feed. Leave empty to apply everywhere LSPosed scope allows.</string>
+    <string name="target_all_apps">All apps</string>
+    <string name="target_choose">Choose target app</string>
+    <string name="target_clear">Clear</string>
+    <string name="target_search_hint">Search apps</string>
+    <string name="target_current">Current target</string>
+
+    <string name="section_video">Video</string>
+    <string name="section_video_hint">The selected file is copied to DCIM/Camera1/virtual.mp4 and looped as the camera feed.</string>
+    <string name="video_choose">Choose video</string>
+    <string name="video_none">No video selected yet</string>
+    <string name="video_copying">Copying video…</string>
+    <string name="video_copied">Video ready: %1$s</string>
+    <string name="video_copy_failed">Could not copy the video. Storage access may be missing.</string>
+
+    <string name="section_resolution">Resolution</string>
+    <string name="section_resolution_hint">Offered to target apps as the preferred camera size before the real sensor. Pick the size that matches your video.</string>
+    <string name="res_width">Width</string>
+    <string name="res_height">Height</string>
+    <string name="res_custom">Custom</string>
+    <string name="res_invalid">Enter a width and height greater than zero.</string>
+    <string name="res_even_note">Odd values are rounded down to even numbers (required for camera frames).</string>
+
+    <string name="section_options">Options</string>
+    <string name="switch_module_enabled">Module enabled</string>
+    <string name="switch_module_enabled_desc">When off, target apps receive the real camera again.</string>
+    <string name="switch_play_audio">Play video audio</string>
+    <string name="switch_play_audio_desc">Off by default (silent playback).</string>
+    <string name="switch_disable_toast">Disable toast messages</string>
+    <string name="switch_disable_toast_desc">Suppress HVcam notices shown inside target apps.</string>
+    <string name="switch_force_show">Always show permission warnings</string>
+    <string name="switch_force_show_desc">Show the private-folder notice even after it was shown once.</string>
+    <string name="switch_private_dir">Use private video folder</string>
+    <string name="switch_private_dir_desc">Force every app to read from its own Camera1 folder.</string>
+
+    <string name="status_ready">Video ready</string>
+    <string name="status_missing_video">No video file found</string>
+    <string name="status_module_off">Module disabled</string>
+    <string name="status_module_on">Module enabled</string>
+
+    <string name="permission_title">Storage access needed</string>
+    <string name="permission_description">HVcam writes its configuration and copies the video into DCIM/Camera1. On Android 11 and above this needs the “All files access” permission.</string>
+    <string name="permission_open_settings">Open settings</string>
+    <string name="positive">Done</string>
+    <string name="negative">Not now</string>
+
+    <string name="about_title">About</string>
+    <string name="about_credit">Developed by hirakox</string>
+    <string name="about_upstream">Forked from android_virtual_cam by w2016561536</string>
+    <string name="about_repo">Upstream project</string>
+    <string name="about_disclaimer">For lawful testing with videos and apps you have the right to use. You are responsible for how you use this module.</string>
+</resources>

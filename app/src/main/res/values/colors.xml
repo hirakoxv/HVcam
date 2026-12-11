@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Restrained, functional palette: deep green is reserved for
+         primary actions and the "ready" indicator. No gradients. -->
+    <color name="hvcam_primary">#1F6B52</color>
+    <color name="hvcam_on_primary">#FFFFFF</color>
+    <color name="hvcam_primary_container">#D9EDE3</color>
+    <color name="hvcam_on_primary_container">#0E3B2E</color>
+    <color name="hvcam_secondary">#4A6560</color>
+    <color name="hvcam_error">#B3261E</color>
+    <color name="hvcam_background">#F7F7F3</color>
+    <color name="hvcam_surface">#FFFFFF</color>
+    <color name="hvcam_on_surface">#1A1C1A</color>
+    <color name="hvcam_on_surface_variant">#5A605B</color>
+    <color name="hvcam_outline">#7A807B</color>
+    <color name="hvcam_divider">#E3E6E1</color>
+    <color name="hvcam_status_ready">#1F6B52</color>
+    <color name="hvcam_status_idle">#9AA39D</color>
+    <color name="launcher_background">#14342A</color>
+</resources>

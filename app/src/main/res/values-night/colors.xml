@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="hvcam_primary">#8FD0B4</color>
+    <color name="hvcam_on_primary">#0C2E22</color>
+    <color name="hvcam_primary_container">#1E4A3A</color>
+    <color name="hvcam_on_primary_container">#CDEEDD</color>
+    <color name="hvcam_secondary">#A8B8B2</color>
+    <color name="hvcam_error">#F2B8B5</color>
+    <color name="hvcam_background">#101312</color>
+    <color name="hvcam_surface">#171B19</color>
+    <color name="hvcam_on_surface">#E2E5E1</color>
+    <color name="hvcam_on_surface_variant">#A9AFAA</color>
+    <color name="hvcam_outline">#8B938D</color>
+    <color name="hvcam_divider">#2A2F2C</color>
+    <color name="hvcam_status_ready">#8FD0B4</color>
+    <color name="hvcam_status_idle">#6C736E</color>
+    <color name="launcher_background">#14342A</color>
+</resources>
