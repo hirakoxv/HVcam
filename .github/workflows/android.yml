@@ -40,7 +40,7 @@ jobs:
         cp app/src/main/assets/frida/hvcam-entry.js /tmp/frbuild/entry.js
         cd /tmp/frbuild
         npm init -y >/dev/null
-        npm install --no-audit --no-fund frida-java-bridge esbuild
+        npm install --no-audit --no-fund frida-java-bridge esbuild buffer
         ./node_modules/.bin/esbuild entry.js --bundle --format=iife --platform=neutral --outfile=$GITHUB_WORKSPACE/app/src/main/assets/frida/hvcam.js
         ls -lh $GITHUB_WORKSPACE/app/src/main/assets/frida/
 
