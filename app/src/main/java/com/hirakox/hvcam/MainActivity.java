@@ -62,6 +62,7 @@ public class MainActivity extends AppCompatActivity {
     private final ExecutorService background = Executors.newSingleThreadExecutor();
 
     private TextView statusText;
+    private TextView statusInjectText;
     private View statusDot;
     private MaterialButton targetButton;
     private MaterialButton targetClearButton;
@@ -89,6 +90,7 @@ public class MainActivity extends AppCompatActivity {
         setContentView(R.layout.activity_main);
 
         statusText = findViewById(R.id.statusText);
+        statusInjectText = findViewById(R.id.statusInjectText);
         statusDot = findViewById(R.id.statusDot);
         targetButton = findViewById(R.id.targetButton);
         targetClearButton = findViewById(R.id.targetClearButton);
@@ -189,6 +191,7 @@ public class MainActivity extends AppCompatActivity {
             if (!updatingUi) saveConfig(config.withPrivateDir(isChecked));
         });
 
+        findViewById(R.id.openLsposedButton).setOnClickListener(v -> openLsposedManager());
         targetButton.setOnClickListener(v -> showTargetPicker());
         targetClearButton.setOnClickListener(v -> saveConfig(config.withTargetPackage("")));
         chooseVideoButton.setOnClickListener(v -> openVideoPicker());
@@ -317,6 +320,36 @@ public class MainActivity extends AppCompatActivity {
         String module = getString(config.moduleEnabled ? R.string.status_module_on : R.string.status_module_off);
         String video = getString(videoReady ? R.string.status_ready : R.string.status_missing_video);
         statusText.setText(module + " · " + video + " · " + config.resWidth + "×" + config.resHeight);
+
+        HVcamConfig.Status injected = HVcamConfig.loadStatus();
+        if (injected == null) {
+            statusInjectText.setText(R.string.status_never_injected);
+        } else {
+            CharSequence when = android.text.format.DateUtils.getRelativeTimeSpanString(
+                    injected.timeMs, System.currentTimeMillis(),
+                    android.text.format.DateUtils.MINUTE_IN_MILLIS);
+            statusInjectText.setText(getString(R.string.status_injected, injected.packageName, when.toString()));
+        }
+    }
+
+    private void openLsposedManager() {
+        Intent launch = getPackageManager().getLaunchIntentForPackage("org.lsposed.manager");
+        if (launch != null) {
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try {
+                startActivity(launch);
+                return;
+            } catch (Exception ignored) {
+            }
+        }
+        try {
+            Intent explicit = new Intent(Intent.ACTION_MAIN);
+            explicit.setClassName("org.lsposed.manager", "org.lsposed.manager.ui.activity.MainActivity");
+            explicit.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(explicit);
+        } catch (Exception e) {
+            Toast.makeText(this, R.string.lsposed_not_found, Toast.LENGTH_LONG).show();
+        }
     }
 
     private boolean applyResolutionFromFields() {

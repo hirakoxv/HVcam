@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Recommended LSPosed scope: LSPosed Manager pre-checks these apps
+         when the HVcam module is enabled, so the user usually only has to
+         flip the module toggle once. The in-app target picker remains an
+         additional filter on top of this scope. -->
+    <string-array name="scope_recommended">
+        <item>com.whatsapp</item>
+        <item>com.whatsamb</item>
+        <item>com.gbwhatsapp</item>
+        <item>com.whatsapp.w4b</item>
+        <item>org.telegram.messenger</item>
+        <item>org.telegram.messenger.web</item>
+        <item>com.google.android.apps.tachyon</item>
+        <item>com.facebook.orca</item>
+        <item>com.instagram.android</item>
+        <item>com.snapchat.android</item>
+        <item>com.skype.raider</item>
+        <item>com.viber.voip</item>
+    </string-array>
+</resources>

@@ -184,6 +184,11 @@ public class HookMain implements IXposedHookLoadPackage {
             XposedBridge.log("[HVcam] skipping " + lpparam.packageName + " (target is " + initialConfig.targetPackage + ")");
             return;
         }
+        try {
+            HVcamConfig.writeStatusFromHook(lpparam.packageName, initialConfig,
+                    new File(resolveVideoPath()).exists());
+        } catch (Throwable ignored) {
+        }
         XposedHelpers.findAndHookMethod("android.hardware.Camera", lpparam.classLoader, "setPreviewTexture", SurfaceTexture.class, new XC_MethodHook() {
             @Override
             protected void beforeHookedMethod(MethodHookParam param) {

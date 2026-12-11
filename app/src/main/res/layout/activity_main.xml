@@ -54,6 +54,15 @@
                     xmlns:tools="http://schemas.android.com/tools" />
             </LinearLayout>
 
+            <TextView
+                android:id="@+id/statusInjectText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="20dp"
+                android:layout_marginTop="6dp"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:textSize="13sp" />
+
             <!-- Target app -->
             <TextView
                 android:layout_width="wrap_content"
@@ -71,6 +80,17 @@
                 android:text="@string/section_target_hint"
                 android:textColor="?attr/colorOnSurfaceVariant"
                 android:textSize="14sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/openLsposedButton"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="start"
+                android:layout_marginTop="4dp"
+                android:paddingStart="0dp"
+                android:paddingEnd="0dp"
+                android:text="@string/lsposed_open" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/targetButton"

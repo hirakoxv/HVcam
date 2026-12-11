@@ -49,6 +49,7 @@ public final class HVcamConfig {
 
     public static final String CONFIG_DIR_NAME = "Camera1";
     public static final String CONFIG_FILE_NAME = "hvcam_config.properties";
+    public static final String STATUS_FILE_NAME = "hvcam_status.properties";
     public static final String VIDEO_FILE_NAME = "virtual.mp4";
 
     public static final String MARKER_DISABLE = "disable.jpg";
@@ -157,6 +158,107 @@ public final class HVcamConfig {
 
     public static File sharedVideoFile() {
         return new File(sharedDir(), VIDEO_FILE_NAME);
+    }
+
+    public static File sharedStatusFile() {
+        return new File(sharedDir(), STATUS_FILE_NAME);
+    }
+
+    /** Last injection reported by the hook running inside a target app. */
+    public static final class Status {
+        public final String packageName;
+        public final long timeMs;
+        public final String targetPackage;
+        public final int resWidth;
+        public final int resHeight;
+        public final boolean moduleEnabled;
+        public final boolean videoExists;
+
+        public Status(String packageName, long timeMs, String targetPackage,
+                      int resWidth, int resHeight, boolean moduleEnabled, boolean videoExists) {
+            this.packageName = packageName == null ? "" : packageName;
+            this.timeMs = timeMs;
+            this.targetPackage = targetPackage == null ? "" : targetPackage;
+            this.resWidth = resWidth;
+            this.resHeight = resHeight;
+            this.moduleEnabled = moduleEnabled;
+            this.videoExists = videoExists;
+        }
+    }
+
+    /**
+     * Called from HookMain inside a scoped target process. Best effort:
+     * silently does nothing when the target app cannot write to the shared
+     * folder (the settings UI then simply keeps showing "not injected yet").
+     */
+    public static void writeStatusFromHook(String packageName, Data cfg, boolean videoExists) {
+        if (packageName == null || packageName.isEmpty()
+                || packageName.equals(BuildConfig.APPLICATION_ID)) {
+            return;
+        }
+        try {
+            File file = sharedStatusFile();
+            File dir = file.getParentFile();
+            if (dir != null && !dir.exists()) {
+                dir.mkdirs();
+            }
+            Properties properties = new Properties();
+            properties.setProperty("package", packageName);
+            properties.setProperty("time", String.valueOf(System.currentTimeMillis()));
+            properties.setProperty(KEY_TARGET_PACKAGE, cfg == null ? "" : cfg.targetPackage);
+            properties.setProperty(KEY_RES_WIDTH, String.valueOf(cfg == null ? DEFAULT_WIDTH : cfg.resWidth));
+            properties.setProperty(KEY_RES_HEIGHT, String.valueOf(cfg == null ? DEFAULT_HEIGHT : cfg.resHeight));
+            properties.setProperty(KEY_MODULE_ENABLED, String.valueOf(cfg == null || cfg.moduleEnabled));
+            properties.setProperty("video_exists", String.valueOf(videoExists));
+            File tmp = new File(dir, STATUS_FILE_NAME + ".tmp");
+            OutputStream out = new FileOutputStream(tmp);
+            try {
+                properties.store(out, "HVcam injection status (written by the hook)");
+            } finally {
+                out.close();
+            }
+            if (!tmp.renameTo(file)) {
+                tmp.delete();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static Status loadStatus() {
+        File file = sharedStatusFile();
+        if (!file.exists()) {
+            return null;
+        }
+        try {
+            Properties properties = new Properties();
+            InputStream in = new FileInputStream(file);
+            try {
+                properties.load(in);
+            } finally {
+                in.close();
+            }
+            long time = parseLong(properties.getProperty("time"), 0L);
+            String pkg = properties.getProperty("package", "");
+            if (time <= 0L || pkg.isEmpty()) {
+                return null;
+            }
+            return new Status(pkg, time,
+                    properties.getProperty(KEY_TARGET_PACKAGE, ""),
+                    parseInt(properties.getProperty(KEY_RES_WIDTH), DEFAULT_WIDTH),
+                    parseInt(properties.getProperty(KEY_RES_HEIGHT), DEFAULT_HEIGHT),
+                    parseBoolean(properties.getProperty(KEY_MODULE_ENABLED), true),
+                    parseBoolean(properties.getProperty("video_exists"), false));
+        } catch (Throwable e) {
+            return null;
+        }
+    }
+
+    private static long parseLong(String value, long fallback) {
+        try {
+            return value == null ? fallback : Long.parseLong(value.trim());
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
     }
 
     // ------------------------------------------------------------------

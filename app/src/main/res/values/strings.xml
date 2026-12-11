@@ -4,7 +4,11 @@
     <string name="xposed_description">HVcam virtual camera module by hirakox</string>
 
     <string name="section_target">Target app</string>
-    <string name="section_target_hint">Only this app receives the virtual camera feed. Leave empty to apply everywhere LSPosed scope allows.</string>
+    <string name="section_target_hint">Extra filter inside HVcam. LSPosed scope is still required once: Android does not let an app inject into another app without LSPosed. Common chat/call apps are pre-checked in LSPosed scope when the module is enabled.</string>
+    <string name="lsposed_open">Open LSPosed</string>
+    <string name="lsposed_not_found">LSPosed Manager not found on this device</string>
+    <string name="status_injected">Last injected into %1$s · %2$s</string>
+    <string name="status_never_injected">Not injected into any app yet. Enable the module in LSPosed, tick the target app in LSPosed scope, then force-stop that app.</string>
     <string name="target_all_apps">All apps</string>
     <string name="target_choose">Choose target app</string>
     <string name="target_clear">Clear</string>
