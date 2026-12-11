@@ -1,3 +1,5 @@
+import Java from 'frida-java-bridge';
+
 'use strict';
 /*
  * HVcam Frida hook script.
@@ -387,6 +389,9 @@ function installCamera2() {
 
 function installCamera1() {
     try {
+        // Loading the outer Camera class first ensures the nested
+        // Parameters class is resolvable in this process.
+        Java.use('android.hardware.Camera');
         var Params = Java.use('android.hardware.Camera$Parameters');
         var listOv = Params.getPreviewSizeList.overload();
         listOv.implementation = function () {

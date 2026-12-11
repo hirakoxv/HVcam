@@ -121,16 +121,17 @@ public final class FridaRootManager {
         s.append("chmod 644 ").append(dir).append("/hvcam.js\n");
         s.append("if [ -f ").append(dir).append("/watch.pid ]; then ")
                 .append("kill $(cat ").append(dir).append("/watch.pid) 2>/dev/null; fi\n");
-        s.append("pkill -f '[f]rida-inject' 2>/dev/null\n");
+        s.append("pkill -x frida-inject 2>/dev/null\n");
         s.append("sleep 1\n");
         s.append(": > ").append(dir).append("/injected.txt\n");
+        s.append("rm -f ").append(dir).append("/failcount\n");
         s.append("if command -v setsid >/dev/null 2>&1; then ")
                 .append("setsid nohup sh ").append(dir).append("/watch.sh >")
                 .append(dir).append("/watch.log 2>&1 & ")
                 .append("else nohup sh ").append(dir).append("/watch.sh >")
                 .append(dir).append("/watch.log 2>&1 & fi\n");
         s.append("sleep 2\n");
-        s.append("if pgrep -f '[w]atch.sh' >/dev/null 2>&1; then ")
+        s.append("if [ -f ").append(dir).append("/watch.pid ] && kill -0 $(cat ").append(dir).append("/watch.pid) 2>/dev/null; then ")
                 .append("echo HVFRIDA_OK; exit 0; else echo HVFRIDA_WATCHFAIL; exit 32; fi\n");
         return runExecutor(s.toString(), "HVFRIDA_OK", useShizuku);
     }
@@ -140,8 +141,7 @@ public final class FridaRootManager {
         StringBuilder script = new StringBuilder();
         script.append("if [ -f ").append(dir).append("/watch.pid ]; then ")
                 .append("kill $(cat ").append(dir).append("/watch.pid) 2>/dev/null; fi\n");
-        script.append("pkill -f '[w]atch.sh' 2>/dev/null\n");
-        script.append("pkill -f '[f]rida-inject' 2>/dev/null\n");
+        script.append("pkill -x frida-inject 2>/dev/null\n");
         script.append("echo HVFRIDA_STOPPED; exit 0\n");
         return runExecutor(script.toString(), "HVFRIDA_STOPPED", useShizuku);
     }
@@ -161,6 +161,7 @@ public final class FridaRootManager {
         s.append("SCRIPT=").append(dir).append("/hvcam.js\n");
         s.append("LOG=").append(dir).append("/inject.log\n");
         s.append("STATE=").append(dir).append("/injected.txt\n");
+        s.append("FAILFILE=").append(dir).append("/failcount\n");
         s.append("STATUS_DIR=/storage/emulated/0/DCIM/Camera1\n");
         s.append("STATUS=$STATUS_DIR/hvcam_status.properties\n");
         s.append("VIDEO=$STATUS_DIR/virtual.mp4\n");
@@ -172,14 +173,15 @@ public final class FridaRootManager {
         s.append("    OLD=$(grep \"^$T=\" \"$STATE\" 2>/dev/null | head -n 1 | cut -d= -f2)\n");
         s.append("    if [ \"$PID\" != \"$OLD\" ]; then\n");
         s.append("      grep -v \"^$T=\" \"$STATE\" 2>/dev/null > $STATE.tmp; mv $STATE.tmp $STATE; echo \"$T=$PID\" >> $STATE\n");
-        s.append("      echo \"inject $T pid=$PID $(date)\" >> $LOG\n");
-        s.append("      $INJECT --runtime=v8 -p \"$PID\" -s \"$SCRIPT\" >> $LOG 2>&1 &\n");
-        s.append("      INJ=$!\n");
-        s.append("      sleep 2\n");
-        s.append("      if ! kill -0 $INJ 2>/dev/null; then\n");
-        s.append("        if grep -qiE 'unknown option|unrecognized option|invalid option' $LOG; then ")
-                .append("echo \"retry without --runtime\" >> $LOG; ")
-                .append("$INJECT -p \"$PID\" -s \"$SCRIPT\" >> $LOG 2>&1 & fi\n");
+        s.append("      FAIL=$(cat $FAILFILE 2>/dev/null || echo 0)\n");
+        s.append("      if [ \"$FAIL\" -lt 3 ]; then\n");
+        s.append("        echo \"inject $T pid=$PID $(date)\" >> $LOG\n");
+        s.append("        $INJECT -p \"$PID\" -s \"$SCRIPT\" >> $LOG 2>&1 &\n");
+        s.append("        INJ=$!\n");
+        s.append("        sleep 3\n");
+        s.append("        if kill -0 $INJ 2>/dev/null; then echo 0 > $FAILFILE; else FAIL=$((FAIL+1)); echo $FAIL > $FAILFILE; echo \"inject exited quickly fail=$FAIL $T\" >> $LOG; fi\n");
+        s.append("      else\n");
+        s.append("        echo \"circuit open after $FAIL failures, skipping $T\" >> $LOG\n");
         s.append("      fi\n");
         s.append("      mkdir -p \"$STATUS_DIR\"\n");
         s.append("      if [ -f \"$VIDEO\" ]; then VEX=true; else VEX=false; fi\n");
