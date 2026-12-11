@@ -52,17 +52,20 @@ take effect for new camera sessions without restarting the target app
 1. Install the APK, enable the module in LSPosed and select its scope
    (at least the target app). Restart the target app.
 
-   > **LSPosed scope is mandatory and cannot be replaced by choosing a
-   > target inside HVcam.** Android's sandbox never runs this module's code
-   > inside another app unless LSPosed loads it there; the in-app target
-   > picker is only an additional filter. HVcam declares a *recommended
-   > scope* (WhatsApp/MBWhatsApp/Telegram/Meet/Messenger/…) that LSPosed
-   > pre-checks when the module is switched on, and the **Open LSPosed**
-   > button in HVcam jumps straight to the manager. The status line under
+   > **LSPosed (the engine) is still required, but you no longer have to
+   > configure it by hand.** Android's sandbox never runs this module's code
+   > inside another app unless LSPosed loads it there. However, when you
+   > pick a target inside HVcam (or tap *Apply scope via root*), HVcam asks
+   > for root once (`su`, approved in your root manager) and writes the
+   > module enable flag + scope rows directly into LSPosed's
+   > `modules_config.db` — replacing the manual ticking in LSPosed Manager.
+   > If root is denied, use the **Open LSPosed** button and tick manually
+   > (recommended-scope apps are also pre-declared). The status line under
    > the header shows the last app the hook was actually injected into —
    > if it stays at "Not injected into any app yet", the scope (or the
    > module toggle) in LSPosed is not active for the target app yet.
-   > Force-stop the target app after changing scope.
+   > Force-stop the target app after changing scope (HVcam does this
+   > automatically for a specific target when applying via root).
 
 2. Open HVcam and grant storage access (on Android 11+ HVcam asks for
    *All files access*, which this kind of module needs to write to

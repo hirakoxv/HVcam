@@ -43,6 +43,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -54,11 +55,12 @@ public class MainActivity extends AppCompatActivity {
 
     private static final int REQUEST_PICK_VIDEO = 1001;
     private static final int REQUEST_STORAGE = 1002;
-    private static final String UPSTREAM_REPO = "https://github.com/w2016561536/android_virtual_cam";
 
     private HVcamConfig.Data config;
     private boolean updatingUi;
     private boolean copyingVideo;
+    private boolean applyingScope;
+    private MaterialButton applyScopeButton;
     private final ExecutorService background = Executors.newSingleThreadExecutor();
 
     private TextView statusText;
@@ -192,15 +194,14 @@ public class MainActivity extends AppCompatActivity {
         });
 
         findViewById(R.id.openLsposedButton).setOnClickListener(v -> openLsposedManager());
+        applyScopeButton = findViewById(R.id.applyScopeButton);
+        applyScopeButton.setOnClickListener(v -> applyScopeViaRoot());
         targetButton.setOnClickListener(v -> showTargetPicker());
-        targetClearButton.setOnClickListener(v -> saveConfig(config.withTargetPackage("")));
-        chooseVideoButton.setOnClickListener(v -> openVideoPicker());
-        findViewById(R.id.repoButton).setOnClickListener(v -> {
-            try {
-                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(UPSTREAM_REPO)));
-            } catch (ActivityNotFoundException ignored) {
-            }
+        targetClearButton.setOnClickListener(v -> {
+            saveConfig(config.withTargetPackage(""));
+            applyScopeViaRoot();
         });
+        chooseVideoButton.setOnClickListener(v -> openVideoPicker());
 
         config = HVcamConfig.loadFromPreferences(this);
         refreshUi();
@@ -352,6 +353,59 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private void applyScopeViaRoot() {
+        if (applyingScope || config == null) {
+            return;
+        }
+        applyingScope = true;
+        if (applyScopeButton != null) {
+            applyScopeButton.setEnabled(false);
+            applyScopeButton.setText(R.string.lsposed_scope_applying);
+        }
+        final String specificTarget = config.targetPackage == null ? "" : config.targetPackage;
+        final List<String> targets = specificTarget.isEmpty()
+                ? Arrays.asList(getResources().getStringArray(R.array.scope_recommended))
+                : Collections.singletonList(specificTarget);
+        background.execute(() -> {
+            RootScopeHelper.Result result = RootScopeHelper.applyScope(
+                    getPackageName(), targets, specificTarget);
+            runOnUiThread(() -> {
+                applyingScope = false;
+                if (applyScopeButton != null) {
+                    applyScopeButton.setEnabled(true);
+                    applyScopeButton.setText(R.string.lsposed_apply_root);
+                }
+                showScopeResult(result, specificTarget);
+            });
+        });
+    }
+
+    private void showScopeResult(RootScopeHelper.Result result, String specificTarget) {
+        int messageRes;
+        switch (result) {
+            case SUCCESS:
+                messageRes = specificTarget.isEmpty()
+                        ? R.string.lsposed_scope_applied_all
+                        : R.string.lsposed_scope_applied;
+                String text = specificTarget.isEmpty()
+                        ? getString(messageRes)
+                        : getString(messageRes, specificTarget);
+                Toast.makeText(this, text, Toast.LENGTH_LONG).show();
+                return;
+            case ROOT_FAILED:
+                messageRes = R.string.root_denied;
+                break;
+            default:
+                messageRes = R.string.root_scope_failed;
+                break;
+        }
+        new AlertDialog.Builder(this)
+                .setMessage(messageRes)
+                .setPositiveButton(R.string.positive, null)
+                .setNeutralButton(R.string.lsposed_open, (dialog, which) -> openLsposedManager())
+                .show();
+    }
+
     private boolean applyResolutionFromFields() {
         Integer width = parsePositive(widthEdit.getText());
         Integer height = parsePositive(heightEdit.getText());
@@ -446,6 +500,7 @@ public class MainActivity extends AppCompatActivity {
             AppEntry selected = filtered.get(position);
             saveConfig(config.withTargetPackage(selected.pkg));
             dialog.dismiss();
+            applyScopeViaRoot();
         });
         dialog.show();
     }

@@ -4,8 +4,14 @@
     <string name="xposed_description">HVcam virtual camera module by hirakox</string>
 
     <string name="section_target">Target app</string>
-    <string name="section_target_hint">Extra filter inside HVcam. LSPosed scope is still required once: Android does not let an app inject into another app without LSPosed. Common chat/call apps are pre-checked in LSPosed scope when the module is enabled.</string>
+    <string name="section_target_hint">Picking a target here also writes it into LSPosed scope automatically via root, so no manual ticking in LSPosed Manager is needed. LSPosed itself is still the injection engine (Android forbids apps from injecting into each other without it). Leave empty to scope the recommended chat/call apps.</string>
     <string name="lsposed_open">Open LSPosed</string>
+    <string name="lsposed_apply_root">Apply scope via root</string>
+    <string name="lsposed_scope_applying">Writing LSPosed scope via root…</string>
+    <string name="lsposed_scope_applied">LSPosed scope updated for %1$s. Force-stop that app to apply.</string>
+    <string name="lsposed_scope_applied_all">LSPosed scope updated (recommended apps). Force-stop the target app to apply.</string>
+    <string name="root_denied">Root access was denied or is unavailable. Grant root access to HVcam in your root manager, or set the scope manually in LSPosed.</string>
+    <string name="root_scope_failed">Could not update the LSPosed scope automatically (database or sqlite3 not found). Set the scope manually in LSPosed.</string>
     <string name="lsposed_not_found">LSPosed Manager not found on this device</string>
     <string name="status_injected">Last injected into %1$s · %2$s</string>
     <string name="status_never_injected">Not injected into any app yet. Enable the module in LSPosed, tick the target app in LSPosed scope, then force-stop that app.</string>
@@ -56,7 +62,5 @@
 
     <string name="about_title">About</string>
     <string name="about_credit">Developed by hirakox</string>
-    <string name="about_upstream">Forked from android_virtual_cam by w2016561536</string>
-    <string name="about_repo">Upstream project</string>
     <string name="about_disclaimer">For lawful testing with videos and apps you have the right to use. You are responsible for how you use this module.</string>
 </resources>

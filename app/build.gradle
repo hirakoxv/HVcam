@@ -11,8 +11,8 @@ android {
         applicationId "com.hirakox.hvcam"
         minSdk 21
         targetSdk 33
-        versionCode 30
-        versionName "5.1"
+        versionCode 31
+        versionName "5.2"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
