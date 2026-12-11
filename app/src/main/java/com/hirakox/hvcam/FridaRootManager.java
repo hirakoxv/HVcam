@@ -9,6 +9,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.List;
 import java.util.regex.Pattern;
 
@@ -20,6 +22,12 @@ import java.util.regex.Pattern;
  *    process and attaches frida-inject with hvcam.js into it,
  *  - records the last injected package into the shared status file the
  *    settings UI reads.
+ *
+ * su is invoked through several candidate paths (the app process PATH
+ * does not always contain /system/bin on every ROM), with a small
+ * `id` preflight so a missing/denied su is distinguishable from a
+ * failing payload script. The watcher script is generated as a file
+ * (no heredoc inside the su -c argument).
  */
 public final class FridaRootManager {
 
@@ -32,8 +40,21 @@ public final class FridaRootManager {
 
     private static final String ADB_DIR = "/data/adb/hvcam";
     private static final Pattern SAFE_PACKAGE = Pattern.compile("[A-Za-z0-9_.]+");
+    private static final String[] SU_CANDIDATES = {
+            "su",
+            "/system/bin/su",
+            "/data/adb/ksu/bin/su",
+            "/data/adb/magisk/su",
+            "/sbin/su"
+    };
+
+    private static volatile String lastOutput = "";
 
     private FridaRootManager() {
+    }
+
+    public static String getLastOutput() {
+        return lastOutput == null ? "" : lastOutput;
     }
 
     public static Result start(Context context, List<String> targets, HVcamConfig.Data cfg) {
@@ -58,8 +79,42 @@ public final class FridaRootManager {
         if (targetsArg.length() == 0) {
             return Result.FAILED;
         }
-        String scriptText = buildStartScript(inject, script, targetsArg.toString(), cfg);
-        return runSu(scriptText, "HVFRIDA_OK");
+        File watch = writeWatcherScript(context, targetsArg.toString(), cfg);
+        if (watch == null) {
+            return Result.FAILED;
+        }
+
+        // Preflight: root shell must actually answer with uid=0.
+        Result idCheck = runSu("id; echo HVFRIDA_IDOK", "HVFRIDA_IDOK");
+        if (idCheck != Result.SUCCESS || !lastOutput.contains("uid=0")) {
+            return idCheck == Result.FAILED ? Result.FAILED : Result.ROOT_FAILED;
+        }
+
+        StringBuilder s = new StringBuilder();
+        s.append("mkdir -p ").append(ADB_DIR).append(" || { echo HVFRIDA_MKDIRFAIL; exit 31; }\n");
+        s.append("cp '").append(inject.getAbsolutePath()).append("' ")
+                .append(ADB_DIR).append("/frida-inject && ")
+                .append("cp '").append(script.getAbsolutePath()).append("' ")
+                .append(ADB_DIR).append("/hvcam.js && ")
+                .append("cp '").append(watch.getAbsolutePath()).append("' ")
+                .append(ADB_DIR).append("/watch.sh || { echo HVFRIDA_CPFAIL; exit 31; }\n");
+        s.append("chmod 755 ").append(ADB_DIR).append("/frida-inject ").append(ADB_DIR).append("/watch.sh\n");
+        s.append("chmod 644 ").append(ADB_DIR).append("/hvcam.js\n");
+        s.append("if [ -f ").append(ADB_DIR).append("/watch.pid ]; then ")
+                .append("kill $(cat ").append(ADB_DIR).append("/watch.pid) 2>/dev/null; fi\n");
+        s.append("pkill -f '[f]rida-inject' 2>/dev/null\n");
+        s.append("sleep 1\n");
+        s.append(": > ").append(ADB_DIR).append("/injected.txt\n");
+        s.append("if command -v setsid >/dev/null 2>&1; then ")
+                .append("setsid nohup sh ").append(ADB_DIR).append("/watch.sh >")
+                .append(ADB_DIR).append("/watch.log 2>&1 & ")
+                .append("else nohup sh ").append(ADB_DIR).append("/watch.sh >")
+                .append(ADB_DIR).append("/watch.log 2>&1 & fi\n");
+        s.append("echo $! > ").append(ADB_DIR).append("/watch.pid\n");
+        s.append("sleep 1\n");
+        s.append("if kill -0 $(cat ").append(ADB_DIR).append("/watch.pid 2>/dev/null) 2>/dev/null; then ")
+                .append("echo HVFRIDA_OK; exit 0; else echo HVFRIDA_WATCHFAIL; exit 32; fi\n");
+        return runSu(s.toString(), "HVFRIDA_OK");
     }
 
     public static Result stop() {
@@ -72,23 +127,11 @@ public final class FridaRootManager {
         return runSu(script.toString(), "HVFRIDA_STOPPED");
     }
 
-    private static String buildStartScript(File inject, File jsFile, String targets, HVcamConfig.Data cfg) {
+    private static File writeWatcherScript(Context context, String targets, HVcamConfig.Data cfg) {
         String cfgTarget = cfg != null && cfg.targetPackage != null ? cfg.targetPackage : "";
         int w = cfg != null ? cfg.resWidth : HVcamConfig.DEFAULT_WIDTH;
         int h = cfg != null ? cfg.resHeight : HVcamConfig.DEFAULT_HEIGHT;
         StringBuilder s = new StringBuilder();
-        s.append("mkdir -p ").append(ADB_DIR).append(" || exit 31\n");
-        s.append("cp '").append(inject.getAbsolutePath()).append("' ")
-                .append(ADB_DIR).append("/frida-inject && ")
-                .append("cp '").append(jsFile.getAbsolutePath()).append("' ")
-                .append(ADB_DIR).append("/hvcam.js || { echo HVFRIDA_CPFAIL; exit 31; }\n");
-        s.append("chmod 755 ").append(ADB_DIR).append("/frida-inject\n");
-        s.append("chmod 644 ").append(ADB_DIR).append("/hvcam.js\n");
-        s.append("if [ -f ").append(ADB_DIR).append("/watch.pid ]; then ")
-                .append("kill $(cat ").append(ADB_DIR).append("/watch.pid) 2>/dev/null; fi\n");
-        s.append("pkill -f '[f]rida-inject' 2>/dev/null\n");
-        s.append("sleep 1\n");
-        s.append("cat > ").append(ADB_DIR).append("/watch.sh <<'HVWATCH'\n");
         s.append("#!/system/bin/sh\n");
         s.append("TARGETS=\"").append(targets).append("\"\n");
         s.append("CFG_TARGET=\"").append(cfgTarget).append("\"\n");
@@ -128,19 +171,17 @@ public final class FridaRootManager {
         s.append("  done\n");
         s.append("  sleep 2\n");
         s.append("done\n");
-        s.append("HVWATCH\n");
-        s.append("chmod 755 ").append(ADB_DIR).append("/watch.sh\n");
-        s.append(": > ").append(ADB_DIR).append("/injected.txt\n");
-        s.append("if command -v setsid >/dev/null 2>&1; then ")
-                .append("setsid nohup sh ").append(ADB_DIR).append("/watch.sh >")
-                .append(ADB_DIR).append("/watch.log 2>&1 & ")
-                .append("else nohup sh ").append(ADB_DIR).append("/watch.sh >")
-                .append(ADB_DIR).append("/watch.log 2>&1 & fi\n");
-        s.append("echo $! > ").append(ADB_DIR).append("/watch.pid\n");
-        s.append("sleep 1\n");
-        s.append("if kill -0 $(cat ").append(ADB_DIR).append("/watch.pid 2>/dev/null) 2>/dev/null; then ")
-                .append("echo HVFRIDA_OK; exit 0; else echo HVFRIDA_WATCHFAIL; exit 32; fi\n");
-        return s.toString();
+        try {
+            File dir = new File(context.getFilesDir(), "frida");
+            if (!dir.exists()) {
+                dir.mkdirs();
+            }
+            File dest = new File(dir, "watch.sh");
+            Files.write(dest.toPath(), s.toString().getBytes(StandardCharsets.UTF_8));
+            return dest;
+        } catch (IOException e) {
+            return null;
+        }
     }
 
     private static File extractAsset(Context context, String assetPath, String fileName) {
@@ -178,33 +219,43 @@ public final class FridaRootManager {
     }
 
     private static Result runSu(String script, String okMarker) {
-        Process process = null;
-        try {
-            process = new ProcessBuilder("su", "-c", script)
-                    .redirectErrorStream(true)
-                    .start();
+        for (String su : SU_CANDIDATES) {
+            Process process;
+            try {
+                process = new ProcessBuilder(su, "-c", script)
+                        .redirectErrorStream(true)
+                        .start();
+            } catch (IOException e) {
+                // Binary not found at this path; try the next candidate.
+                continue;
+            }
             StringBuilder output = new StringBuilder();
-            BufferedReader reader = new BufferedReader(
-                    new InputStreamReader(process.getInputStream(), "UTF-8"));
-            String line;
-            while ((line = reader.readLine()) != null) {
-                output.append(line).append('\n');
-            }
-            int exit = process.waitFor();
-            String text = output.toString();
-            if (exit == 0 && text.contains(okMarker)) {
-                return Result.SUCCESS;
-            }
-            if (!text.contains("HVFRIDA_")) {
+            try {
+                BufferedReader reader = new BufferedReader(
+                        new InputStreamReader(process.getInputStream(), "UTF-8"));
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    output.append(line).append('\n');
+                }
+                int exit = process.waitFor();
+                lastOutput = output.toString();
+                if (exit == 0 && lastOutput.contains(okMarker)) {
+                    return Result.SUCCESS;
+                }
+                if (lastOutput.contains("HVFRIDA_")) {
+                    return Result.FAILED;
+                }
+                // A su binary ran but produced no marker: denied or broken
+                // shell. Do not prompt again through other candidates.
                 return Result.ROOT_FAILED;
-            }
-            return Result.FAILED;
-        } catch (Exception e) {
-            return Result.ROOT_FAILED;
-        } finally {
-            if (process != null) {
+            } catch (Exception e) {
+                lastOutput = output.toString();
+                return Result.ROOT_FAILED;
+            } finally {
                 process.destroy();
             }
         }
+        lastOutput = "";
+        return Result.ROOT_FAILED;
     }
 }

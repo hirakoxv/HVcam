@@ -337,6 +337,9 @@ public class MainActivity extends AppCompatActivity {
         if (fridaBusy || config == null) {
             return;
         }
+        if (!config.moduleEnabled) {
+            saveConfig(config.withModuleEnabled(true));
+        }
         fridaBusy = true;
         if (startFridaButton != null) {
             startFridaButton.setEnabled(false);
@@ -394,8 +397,16 @@ public class MainActivity extends AppCompatActivity {
                 messageRes = R.string.frida_failed;
                 break;
         }
+        String debug = FridaRootManager.getLastOutput().trim();
+        String message = getString(messageRes);
+        if (!debug.isEmpty()) {
+            if (debug.length() > 450) {
+                debug = debug.substring(debug.length() - 450);
+            }
+            message = message + "\n\n" + debug;
+        }
         new AlertDialog.Builder(this)
-                .setMessage(messageRes)
+                .setMessage(message)
                 .setPositiveButton(R.string.positive, null)
                 .show();
     }
