@@ -31,11 +31,14 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.google.android.material.button.MaterialButton;
+import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.switchmaterial.SwitchMaterial;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
+
+import rikka.shizuku.Shizuku;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -55,12 +58,20 @@ public class MainActivity extends AppCompatActivity {
 
     private static final int REQUEST_PICK_VIDEO = 1001;
     private static final int REQUEST_STORAGE = 1002;
+    private static final int REQUEST_SHIZUKU_PERMISSION = 77;
+    private static final String PREF_ENGINE_SHIZUKU = "engine_shizuku";
 
     private HVcamConfig.Data config;
     private boolean updatingUi;
     private boolean copyingVideo;
+    private boolean useShizukuEngine;
     private boolean fridaBusy;
+    private boolean pendingFridaStart;
     private MaterialButton startFridaButton;
+    private View lsposedButtonsRow;
+    private View fridaButtonsRow;
+    private boolean applyingScope;
+    private MaterialButton applyScopeButton;
     private final ExecutorService background = Executors.newSingleThreadExecutor();
 
     private TextView statusText;
@@ -193,13 +204,19 @@ public class MainActivity extends AppCompatActivity {
             if (!updatingUi) saveConfig(config.withPrivateDir(isChecked));
         });
 
+        lsposedButtonsRow = findViewById(R.id.lsposedButtonsRow);
+        fridaButtonsRow = findViewById(R.id.fridaButtonsRow);
         startFridaButton = findViewById(R.id.startFridaButton);
         startFridaButton.setOnClickListener(v -> startFridaViaRoot());
         findViewById(R.id.stopFridaButton).setOnClickListener(v -> stopFridaViaRoot());
+        initEngineToggle();
+        findViewById(R.id.openLsposedButton).setOnClickListener(v -> openLsposedManager());
+        applyScopeButton = findViewById(R.id.applyScopeButton);
+        applyScopeButton.setOnClickListener(v -> applyScopeViaRoot());
         targetButton.setOnClickListener(v -> showTargetPicker());
         targetClearButton.setOnClickListener(v -> {
             saveConfig(config.withTargetPackage(""));
-            startFridaViaRoot();
+            dispatchEngineApply();
         });
         chooseVideoButton.setOnClickListener(v -> openVideoPicker());
 
@@ -324,12 +341,136 @@ public class MainActivity extends AppCompatActivity {
 
         HVcamConfig.Status injected = HVcamConfig.loadStatus();
         if (injected == null) {
-            statusInjectText.setText(R.string.status_never_injected);
+            statusInjectText.setText(useShizukuEngine ? R.string.status_never_injected_shizuku : R.string.status_never_injected);
         } else {
             CharSequence when = android.text.format.DateUtils.getRelativeTimeSpanString(
                     injected.timeMs, System.currentTimeMillis(),
                     android.text.format.DateUtils.MINUTE_IN_MILLIS);
             statusInjectText.setText(getString(R.string.status_injected, injected.packageName, when.toString()));
+        }
+    }
+
+    private void openLsposedManager() {
+        Intent launch = getPackageManager().getLaunchIntentForPackage("org.lsposed.manager");
+        if (launch != null) {
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try {
+                startActivity(launch);
+                return;
+            } catch (Exception ignored) {
+            }
+        }
+        try {
+            Intent explicit = new Intent(Intent.ACTION_MAIN);
+            explicit.setClassName("org.lsposed.manager", "org.lsposed.manager.ui.activity.MainActivity");
+            explicit.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(explicit);
+        } catch (Exception e) {
+            Toast.makeText(this, R.string.lsposed_not_found, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void applyScopeViaRoot() {
+        if (applyingScope || config == null) {
+            return;
+        }
+        applyingScope = true;
+        if (applyScopeButton != null) {
+            applyScopeButton.setEnabled(false);
+            applyScopeButton.setText(R.string.lsposed_scope_applying);
+        }
+        final String specificTarget = config.targetPackage == null ? "" : config.targetPackage;
+        final List<String> targets = specificTarget.isEmpty()
+                ? Arrays.asList(getResources().getStringArray(R.array.scope_recommended))
+                : Collections.singletonList(specificTarget);
+        background.execute(() -> {
+            RootScopeHelper.Result result = RootScopeHelper.applyScope(
+                    getPackageName(), targets, specificTarget);
+            runOnUiThread(() -> {
+                applyingScope = false;
+                if (applyScopeButton != null) {
+                    applyScopeButton.setEnabled(true);
+                    applyScopeButton.setText(R.string.lsposed_apply_root);
+                }
+                showScopeResult(result, specificTarget);
+            });
+        });
+    }
+
+    private void showScopeResult(RootScopeHelper.Result result, String specificTarget) {
+        int messageRes;
+        switch (result) {
+            case SUCCESS:
+                messageRes = specificTarget.isEmpty()
+                        ? R.string.lsposed_scope_applied_all
+                        : R.string.lsposed_scope_applied;
+                String text = specificTarget.isEmpty()
+                        ? getString(messageRes)
+                        : getString(messageRes, specificTarget);
+                Toast.makeText(this, text, Toast.LENGTH_LONG).show();
+                return;
+            case ROOT_FAILED:
+                messageRes = R.string.root_denied;
+                break;
+            default:
+                messageRes = R.string.root_scope_failed;
+                break;
+        }
+        new AlertDialog.Builder(this)
+                .setMessage(messageRes)
+                .setPositiveButton(R.string.positive, null)
+                .setNeutralButton(R.string.lsposed_open, (dialog, which) -> openLsposedManager())
+                .show();
+    }
+
+    private void dispatchEngineApply() {
+        if (useShizukuEngine) {
+            startFridaViaRoot();
+        } else {
+            applyScopeViaRoot();
+        }
+    }
+
+    private void initEngineToggle() {
+        MaterialButtonToggleGroup toggle = findViewById(R.id.engineToggle);
+        useShizukuEngine = getSharedPreferences(HVcamConfig.PREFS_NAME, MODE_PRIVATE)
+                .getBoolean(PREF_ENGINE_SHIZUKU, false);
+        toggle.check(useShizukuEngine ? R.id.engineShizukuButton : R.id.engineRootButton);
+        toggle.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
+            if (!isChecked) {
+                return;
+            }
+            useShizukuEngine = checkedId == R.id.engineShizukuButton;
+            getSharedPreferences(HVcamConfig.PREFS_NAME, MODE_PRIVATE)
+                    .edit().putBoolean(PREF_ENGINE_SHIZUKU, useShizukuEngine).apply();
+            updateEngineUi();
+        });
+        updateEngineUi();
+        Shizuku.addRequestPermissionResultListener((requestCode, grantResult) -> {
+            if (requestCode != REQUEST_SHIZUKU_PERMISSION) {
+                return;
+            }
+            boolean pending = pendingFridaStart;
+            pendingFridaStart = false;
+            if (grantResult == PackageManager.PERMISSION_GRANTED) {
+                if (pending) {
+                    runOnUiThread(this::doStartFrida);
+                }
+            } else {
+                runOnUiThread(() -> Toast.makeText(this, R.string.shizuku_permission_denied, Toast.LENGTH_LONG).show());
+            }
+        });
+    }
+
+    private void updateEngineUi() {
+        if (lsposedButtonsRow != null) {
+            lsposedButtonsRow.setVisibility(useShizukuEngine ? View.GONE : View.VISIBLE);
+        }
+        if (fridaButtonsRow != null) {
+            fridaButtonsRow.setVisibility(useShizukuEngine ? View.VISIBLE : View.GONE);
+        }
+        if (config != null) {
+            updateStatusUi();
         }
     }
 
@@ -339,6 +480,30 @@ public class MainActivity extends AppCompatActivity {
         }
         if (!config.moduleEnabled) {
             saveConfig(config.withModuleEnabled(true));
+        }
+        if (useShizukuEngine) {
+            boolean running;
+            try {
+                running = Shizuku.pingBinder();
+            } catch (Exception e) {
+                running = false;
+            }
+            if (!running) {
+                showShizukuNotRunning();
+                return;
+            }
+            if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
+                pendingFridaStart = true;
+                Shizuku.requestPermission(REQUEST_SHIZUKU_PERMISSION);
+                return;
+            }
+        }
+        doStartFrida();
+    }
+
+    private void doStartFrida() {
+        if (fridaBusy || config == null) {
+            return;
         }
         fridaBusy = true;
         if (startFridaButton != null) {
@@ -351,7 +516,7 @@ public class MainActivity extends AppCompatActivity {
                 : Collections.singletonList(specificTarget);
         final HVcamConfig.Data cfgSnapshot = config;
         background.execute(() -> {
-            FridaRootManager.Result result = FridaRootManager.start(MainActivity.this, targets, cfgSnapshot);
+            FridaRootManager.Result result = FridaRootManager.start(MainActivity.this, targets, cfgSnapshot, useShizukuEngine);
             runOnUiThread(() -> {
                 fridaBusy = false;
                 if (startFridaButton != null) {
@@ -369,7 +534,7 @@ public class MainActivity extends AppCompatActivity {
         }
         fridaBusy = true;
         background.execute(() -> {
-            FridaRootManager.Result result = FridaRootManager.stop();
+            FridaRootManager.Result result = FridaRootManager.stop(useShizukuEngine);
             runOnUiThread(() -> {
                 fridaBusy = false;
                 if (result == FridaRootManager.Result.SUCCESS) {
@@ -393,6 +558,9 @@ public class MainActivity extends AppCompatActivity {
             case ROOT_FAILED:
                 messageRes = R.string.root_denied;
                 break;
+            case SHIZUKU_UNAVAILABLE:
+                showShizukuNotRunning();
+                return;
             default:
                 messageRes = R.string.frida_failed;
                 break;
@@ -409,6 +577,27 @@ public class MainActivity extends AppCompatActivity {
                 .setMessage(message)
                 .setPositiveButton(R.string.positive, null)
                 .show();
+    }
+
+    private void showShizukuNotRunning() {
+        new AlertDialog.Builder(this)
+                .setMessage(R.string.shizuku_not_running)
+                .setPositiveButton(R.string.positive, null)
+                .setNegativeButton(R.string.shizuku_open, (dialog, which) -> openShizukuApp())
+                .show();
+    }
+
+    private void openShizukuApp() {
+        Intent launch = getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api");
+        if (launch == null) {
+            Toast.makeText(this, R.string.shizuku_not_found, Toast.LENGTH_LONG).show();
+            return;
+        }
+        try {
+            startActivity(launch);
+        } catch (Exception e) {
+            Toast.makeText(this, R.string.shizuku_not_found, Toast.LENGTH_LONG).show();
+        }
     }
 
     private boolean applyResolutionFromFields() {
@@ -505,7 +694,7 @@ public class MainActivity extends AppCompatActivity {
             AppEntry selected = filtered.get(position);
             saveConfig(config.withTargetPackage(selected.pkg));
             dialog.dismiss();
-            startFridaViaRoot();
+            dispatchEngineApply();
         });
         dialog.show();
     }

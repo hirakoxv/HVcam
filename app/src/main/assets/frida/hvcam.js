@@ -449,13 +449,18 @@ function installCamera1() {
     } catch (e) { log('Camera1 hook failed: ' + e); }
 }
 
-Java.perform(function () {
-    loadCfg();
-    if (!CFG.enabled) {
-        log('module disabled in config, hooks not installed');
-        return;
-    }
-    installCamera2();
-    installCamera1();
-    log('hooks installed res=' + CFG.width + 'x' + CFG.height + ' video=' + CFG.videoPath);
-});
+// Deferred: calling Java.perform synchronously during script load can
+// block frida-inject's loading handshake on some Android builds. Let the
+// script finish loading first, then enter the Java VM from a timer.
+setTimeout(function () {
+    Java.perform(function () {
+        loadCfg();
+        if (!CFG.enabled) {
+            log('module disabled in config, hooks not installed');
+            return;
+        }
+        installCamera2();
+        installCamera1();
+        log('hooks installed res=' + CFG.width + 'x' + CFG.height + ' video=' + CFG.videoPath);
+    });
+}, 500);

@@ -11,18 +11,26 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.lang.reflect.Method;
 import java.util.Properties;
 
 /**
  * Single source of truth for HVcam settings.
  *
- * The settings UI saves to SharedPreferences ({@link #PREFS_NAME}) for
- * itself, mirrors everything into the shared properties file
- * ({@code DCIM/Camera1/hvcam_config.properties}) that the injection
- * script reads inside the target app, and keeps the legacy marker files
- * (disable.jpg, no-silent.jpg, ...) in sync for compatibility. On first
- * run (no preferences yet) the initial UI state is seeded from the
- * properties file or, failing that, from marker existence.
+ * The settings UI (running in the HVcam process) saves to three places:
+ *  1. SharedPreferences named {@link #PREFS_NAME} (read back by the hook
+ *     through XSharedPreferences under LSPosed).
+ *  2. A plain properties file in the shared camera folder
+ *     ({@code DCIM/Camera1/hvcam_config.properties}) so the hook can also
+ *     read the configuration when XSharedPreferences is unavailable.
+ *  3. The legacy marker files (disable.jpg, no-silent.jpg, ...) understood
+ *     by older builds, so manually created markers keep working.
+ *
+ * The hook (running inside a target app) merges those sources with the
+ * priority: defaults &lt; properties file &lt; XSharedPreferences, and a
+ * present marker file always forces its meaning (e.g. a manually created
+ * disable.jpg disables the module even if a stale properties file says
+ * otherwise).
  */
 public final class HVcamConfig {
 
@@ -178,7 +186,44 @@ public final class HVcamConfig {
         }
     }
 
-    /** Reads the injection status file written by the root watcher script. */
+    /**
+     * Called from HookMain inside a scoped target process. Best effort:
+     * silently does nothing when the target app cannot write to the shared
+     * folder (the settings UI then simply keeps showing "not injected yet").
+     */
+    public static void writeStatusFromHook(String packageName, Data cfg, boolean videoExists) {
+        if (packageName == null || packageName.isEmpty()
+                || packageName.equals(BuildConfig.APPLICATION_ID)) {
+            return;
+        }
+        try {
+            File file = sharedStatusFile();
+            File dir = file.getParentFile();
+            if (dir != null && !dir.exists()) {
+                dir.mkdirs();
+            }
+            Properties properties = new Properties();
+            properties.setProperty("package", packageName);
+            properties.setProperty("time", String.valueOf(System.currentTimeMillis()));
+            properties.setProperty(KEY_TARGET_PACKAGE, cfg == null ? "" : cfg.targetPackage);
+            properties.setProperty(KEY_RES_WIDTH, String.valueOf(cfg == null ? DEFAULT_WIDTH : cfg.resWidth));
+            properties.setProperty(KEY_RES_HEIGHT, String.valueOf(cfg == null ? DEFAULT_HEIGHT : cfg.resHeight));
+            properties.setProperty(KEY_MODULE_ENABLED, String.valueOf(cfg == null || cfg.moduleEnabled));
+            properties.setProperty("video_exists", String.valueOf(videoExists));
+            File tmp = new File(dir, STATUS_FILE_NAME + ".tmp");
+            OutputStream out = new FileOutputStream(tmp);
+            try {
+                properties.store(out, "HVcam injection status (written by the hook)");
+            } finally {
+                out.close();
+            }
+            if (!tmp.renameTo(file)) {
+                tmp.delete();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     public static Status loadStatus() {
         File file = sharedStatusFile();
         if (!file.exists()) {
@@ -269,6 +314,7 @@ public final class HVcamConfig {
         sharedOk = applyMarker(MARKER_PLAY_AUDIO, data.audioEnabled) && sharedOk;
         sharedOk = applyMarker(MARKER_FORCE_SHOW, data.forceShow) && sharedOk;
         sharedOk = applyMarker(MARKER_PRIVATE_DIR, data.privateDir) && sharedOk;
+        invalidateHookCache();
         return sharedOk;
     }
 
@@ -338,6 +384,74 @@ public final class HVcamConfig {
         }
     }
 
+    // ------------------------------------------------------------------
+    // Hook side (target app process)
+    // ------------------------------------------------------------------
+
+    private static volatile Data cachedData;
+    private static volatile String cachedSignature;
+
+    public static Data loadForHook() {
+        String signature = hookSignature();
+        Data cached = cachedData;
+        if (cached != null && signature.equals(cachedSignature)) {
+            return cached;
+        }
+        synchronized (HVcamConfig.class) {
+            cached = cachedData;
+            if (cached != null && signature.equals(cachedSignature)) {
+                return cached;
+            }
+            Data data = Data.defaults();
+
+            Data fromFile = loadFromPropertiesFile(sharedConfigFile());
+            if (fromFile != null) {
+                data = fromFile;
+            }
+
+            Data fromPrefs = loadFromXSharedPreferences();
+            if (fromPrefs != null) {
+                data = fromPrefs;
+            }
+
+            data = dataFromMarkers(data);
+
+            cachedData = data;
+            cachedSignature = signature;
+            return data;
+        }
+    }
+
+    public static void invalidateHookCache() {
+        cachedData = null;
+        cachedSignature = null;
+    }
+
+    private static String hookSignature() {
+        StringBuilder sb = new StringBuilder();
+        sb.append(mtime(sharedConfigFile())).append(';');
+        sb.append(markerBits()).append(';');
+        sb.append(mtime(xSharedPreferencesFile()));
+        return sb.toString();
+    }
+
+    private static long mtime(File file) {
+        try {
+            return file != null && file.exists() ? file.lastModified() : -1L;
+        } catch (Throwable ignored) {
+            return -1L;
+        }
+    }
+
+    private static String markerBits() {
+        File dir = sharedDir();
+        return (new File(dir, MARKER_DISABLE).exists() ? "1" : "0")
+                + (new File(dir, MARKER_NO_TOAST).exists() ? "1" : "0")
+                + (new File(dir, MARKER_PLAY_AUDIO).exists() ? "1" : "0")
+                + (new File(dir, MARKER_FORCE_SHOW).exists() ? "1" : "0")
+                + (new File(dir, MARKER_PRIVATE_DIR).exists() ? "1" : "0");
+    }
+
     private static Data dataFromMarkers(Data base) {
         File dir = sharedDir();
         boolean moduleEnabled = base.moduleEnabled;
@@ -393,6 +507,108 @@ public final class HVcamConfig {
                     parseBoolean(properties.getProperty(KEY_PRIVATE_DIR), false));
         } catch (IOException e) {
             Log.w("HVcam", "Failed to read shared config", e);
+            return null;
+        }
+    }
+
+    /**
+     * XSharedPreferences is reached reflectively on purpose: this class is
+     * also loaded by the HVcam settings UI in its own process, where the
+     * Xposed API classes are not guaranteed to be present. In a hooked
+     * target process LSPosed provides the class and it works as usual;
+     * anywhere else every failure simply means "no remote preferences".
+     */
+    private static volatile java.lang.reflect.Constructor<?> xPrefsConstructor;
+    private static volatile Method xPrefsGetFile;
+    private static volatile Method xPrefsReload;
+
+    private static Object newXSharedPreferences() {
+        try {
+            java.lang.reflect.Constructor<?> constructor = xPrefsConstructor;
+            if (constructor == null) {
+                Class<?> clazz = Class.forName("de.robv.android.xposed.XSharedPreferences");
+                constructor = clazz.getConstructor(String.class, String.class);
+                xPrefsConstructor = constructor;
+            }
+            return constructor.newInstance(BuildConfig.APPLICATION_ID, PREFS_NAME);
+        } catch (Throwable e) {
+            return null;
+        }
+    }
+
+    private static Method xPrefsMethod(String name) {
+        try {
+            if ("getFile".equals(name)) {
+                if (xPrefsGetFile == null) {
+                    Object probe = newXSharedPreferences();
+                    if (probe != null) {
+                        xPrefsGetFile = probe.getClass().getMethod("getFile");
+                    }
+                }
+                return xPrefsGetFile;
+            }
+            if ("reload".equals(name)) {
+                if (xPrefsReload == null) {
+                    Object probe = newXSharedPreferences();
+                    if (probe != null) {
+                        xPrefsReload = probe.getClass().getMethod("reload");
+                    }
+                }
+                return xPrefsReload;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static File xSharedPreferencesFile() {
+        try {
+            Object prefs = newXSharedPreferences();
+            Method getFile = xPrefsMethod("getFile");
+            if (prefs == null || getFile == null) {
+                return null;
+            }
+            Object file = getFile.invoke(prefs);
+            return file instanceof File ? (File) file : null;
+        } catch (Throwable e) {
+            return null;
+        }
+    }
+
+    private static Data loadFromXSharedPreferences() {
+        try {
+            Object rawPrefs = newXSharedPreferences();
+            if (!(rawPrefs instanceof SharedPreferences)) {
+                return null;
+            }
+            SharedPreferences prefs = (SharedPreferences) rawPrefs;
+            File file = xSharedPreferencesFile();
+            if (file == null || !file.exists()) {
+                return null;
+            }
+            try {
+                Method reload = xPrefsMethod("reload");
+                if (reload != null) {
+                    reload.invoke(prefs);
+                }
+            } catch (Throwable ignored) {
+            }
+            if (!prefs.contains(KEY_MODULE_ENABLED) && !prefs.contains(KEY_RES_WIDTH)) {
+                return null;
+            }
+            return new Data(
+                    prefs.getString(KEY_TARGET_PACKAGE, ""),
+                    prefs.getInt(KEY_RES_WIDTH, DEFAULT_WIDTH),
+                    prefs.getInt(KEY_RES_HEIGHT, DEFAULT_HEIGHT),
+                    prefs.getString(KEY_VIDEO_PATH, ""),
+                    prefs.getString(KEY_VIDEO_NAME, ""),
+                    prefs.getBoolean(KEY_AUDIO_ENABLED, false),
+                    prefs.getBoolean(KEY_MODULE_ENABLED, true),
+                    prefs.getBoolean(KEY_TOAST_ENABLED, true),
+                    prefs.getBoolean(KEY_FORCE_SHOW, false),
+                    prefs.getBoolean(KEY_PRIVATE_DIR, false));
+        } catch (Throwable e) {
+            Log.w("HVcam", "XSharedPreferences unavailable", e);
             return null;
         }
     }
