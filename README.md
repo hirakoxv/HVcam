@@ -60,10 +60,12 @@ detect Frida. Logs: `/data/local/tmp/hvcam/inject.log`.
 
 Requirements: JDK 17, Android SDK platform 34 (compileSdk) +
 build-tools 34.0.0. The `frida-inject` binary is **not** committed; CI
-downloads frida-inject 16.7.19 (android-arm64) into
-`app/src/main/assets/frida/` before building (see
+downloads frida-inject 17.31.1 (android-arm64) into
+`app/src/main/assets/frida/` and bundles `hvcam-entry.js` with
+`frida-java-bridge` (via esbuild) into `hvcam.js` before building (see
 `.github/workflows/android.yml`). For a local build, place a
-`frida-inject` arm64 binary at that path yourself.
+`frida-inject` arm64 binary at that path and bundle the entry script
+the same way.
 
 ### GitHub Actions
 
